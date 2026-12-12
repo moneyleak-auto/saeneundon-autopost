@@ -1,0 +1,41 @@
+name: autopost
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "1이면 실제로 올리지 않고 점검만"
+        default: "1"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: autopost
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - name: post
+        run: python post.py
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          TH_TOKEN: ${{ secrets.TH_TOKEN }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || '0' }}
+      - name: save state
+        if: always()
+        run: |
+          git config user.name "autopost-bot"
+          git config user.email "autopost-bot@users.noreply.github.com"
+          git add queue/posted.json
+          git diff --cached --quiet || (git commit -m "posted $(date -u +%FT%TZ)" && git pull --rebase && git push)
