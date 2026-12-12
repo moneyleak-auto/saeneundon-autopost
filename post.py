@@ -26,7 +26,8 @@ STATE = os.path.join(ROOT, "queue", "posted.json")
 REPO = os.environ.get("GITHUB_REPOSITORY", "moneyleak-auto/saeneundon-autopost")
 BRANCH = os.environ.get("GITHUB_REF_NAME", "main")
 RAW = f"https://raw.githubusercontent.com/{REPO}/{BRANCH}/"
-IG = "https://graph.instagram.com/v23.0"
+IG_HOSTS = ["https://graph.instagram.com/v23.0", "https://graph.facebook.com/v23.0"]
+IG_USER_ID = os.environ.get("IG_USER_ID") or "17841451789297157"  # money.leak (개발자 화면에 표시된 ID)
 TH = "https://graph.threads.net/v1.0"
 DRY = os.environ.get("DRY_RUN") == "1"
 MAX_LATE_HOURS = 6  # 이보다 늦어진 게시물은 올리지 않고 건너뜀 (한밤중 폭탄 게시 방지)
@@ -37,8 +38,15 @@ class ApiError(Exception):
 
 
 def api(method, url, **params):
-    r = requests.request(method, url, params=params if method == "GET" else None,
-                         data=params if method != "GET" else None, timeout=60)
+    try:
+        r = requests.request(method, url, params=params if method == "GET" else None,
+                             data=params if method != "GET" else None, timeout=60)
+    except requests.RequestException as e:  # 오류 문구에 토큰이 찍히지 않게 정리
+        msg = str(e)
+        tok = params.get("access_token")
+        if tok:
+            msg = msg.replace(tok, "***")
+        raise ApiError(f"{method} {url} 연결 실패: {msg[:200]}") from None
     try:
         body = r.json()
     except ValueError:
@@ -49,7 +57,7 @@ def api(method, url, **params):
     return body
 
 
-def wait_ready(base, cid, tok, field):
+def wait_ready(base, cid, tok, field):  # noqa
     for _ in range(60):
         s = api("GET", f"{base}/{cid}", fields=field, access_token=tok).get(field)
         if s == "FINISHED":
@@ -60,9 +68,25 @@ def wait_ready(base, cid, tok, field):
     raise ApiError(f"container {cid} not ready after 10 min")
 
 
-# ---------- Instagram (Instagram Login API) ----------
+# ---------- Instagram ----------
+def ig_resolve(tok):
+    """토큰 종류에 맞는 주소와 계정 ID를 찾는다 (인스타 로그인 토큰 / 페이스북 계열 토큰 모두 지원)"""
+    errs = []
+    try:
+        r = api("GET", f"{IG_HOSTS[0]}/me", fields="user_id,username", access_token=tok)
+        return IG_HOSTS[0], r["user_id"], r.get("username")
+    except Exception as e:
+        errs.append(str(e)[:200])
+    try:
+        r = api("GET", f"{IG_HOSTS[1]}/{IG_USER_ID}", fields="id,username", access_token=tok)
+        return IG_HOSTS[1], r["id"], r.get("username")
+    except Exception as e:
+        errs.append(str(e)[:200])
+    raise ApiError("인스타 토큰 확인 실패: " + " | ".join(errs))
+
+
 def post_instagram(p, tok):
-    uid = api("GET", f"{IG}/me", fields="user_id,username", access_token=tok)["user_id"]
+    IG, uid, _ = ig_resolve(tok)
     imgs = [RAW + x for x in p.get("images", [])]
     cap = p.get("caption", "")
     if p.get("video"):
@@ -167,6 +191,23 @@ def main():
         sys.exit(1)
 
     tokens = {"instagram": os.environ.get("IG_TOKEN"), "threads": os.environ.get("TH_TOKEN")}
+    if DRY:  # 점검 실행: 토큰이 제대로 동작하는지만 확인 (아무것도 올리지 않음)
+        if tokens["instagram"]:
+            try:
+                host, uid, name = ig_resolve(tokens["instagram"])
+                print(f"[점검] 인스타 토큰 정상: @{name} ({'인스타 로그인' if 'instagram' in host else '페이스북 계열'} 방식)")
+            except Exception as e:
+                print(f"[점검] 인스타 토큰 문제: {e}")
+        else:
+            print("[점검] 인스타 토큰 없음 (IG_TOKEN)")
+        if tokens["threads"]:
+            try:
+                r = api("GET", f"{TH}/me", fields="id,username", access_token=tokens["threads"])
+                print(f"[점검] 스레드 토큰 정상: @{r.get('username')}")
+            except Exception as e:
+                print(f"[점검] 스레드 토큰 문제: {e}")
+        else:
+            print("[점검] 스레드 토큰 없음 (TH_TOKEN)")
     failed = False
     for p in sorted(posts, key=lambda x: x["time"]):
         if p["id"] in state:
