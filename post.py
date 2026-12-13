@@ -191,6 +191,9 @@ def main():
         sys.exit(1)
 
     tokens = {"instagram": os.environ.get("IG_TOKEN"), "threads": os.environ.get("TH_TOKEN")}
+    # 추가 스레드 계정: 환경변수 TH_TOKEN_<계정이름> (예: TH_TOKEN_GASUNGBI) → 게시물에 "account": "gasungbi"
+    th_extra = {k[len("TH_TOKEN_"):].lower(): v for k, v in os.environ.items()
+                if k.startswith("TH_TOKEN_") and v}
     if DRY:  # 점검 실행: 토큰이 제대로 동작하는지만 확인 (아무것도 올리지 않음)
         if tokens["instagram"]:
             try:
@@ -200,14 +203,15 @@ def main():
                 print(f"[점검] 인스타 토큰 문제: {e}")
         else:
             print("[점검] 인스타 토큰 없음 (IG_TOKEN)")
-        if tokens["threads"]:
+        for label, tk in [("기본(TH_TOKEN)", tokens["threads"])] + [(f"{n}(TH_TOKEN_{n.upper()})", v) for n, v in th_extra.items()]:
+            if not tk:
+                print(f"[점검] 스레드 토큰 없음: {label}")
+                continue
             try:
-                r = api("GET", f"{TH}/me", fields="id,username", access_token=tokens["threads"])
-                print(f"[점검] 스레드 토큰 정상: @{r.get('username')}")
+                r = api("GET", f"{TH}/me", fields="id,username", access_token=tk)
+                print(f"[점검] 스레드 토큰 정상: {label} → @{r.get('username')}")
             except Exception as e:
-                print(f"[점검] 스레드 토큰 문제: {e}")
-        else:
-            print("[점검] 스레드 토큰 없음 (TH_TOKEN)")
+                print(f"[점검] 스레드 토큰 문제: {label}: {e}")
     failed = False
     for p in sorted(posts, key=lambda x: x["time"]):
         if p["id"] in state:
@@ -223,9 +227,10 @@ def main():
         if DRY:
             print(f"[DRY RUN] 올릴 예정: {p['platform']} {p['id']}")
             continue
-        tok = tokens[p["platform"]]
+        acct = (p.get("account") or "").lower()
+        tok = th_extra.get(acct) if (p["platform"] == "threads" and acct) else tokens[p["platform"]]
         if not tok:
-            print(f"토큰 없음 ({p['platform']}), 건너뜀: {p['id']}")
+            print(f"토큰 없음 ({p['platform']} {acct or '기본'}), 건너뜀: {p['id']}")
             failed = True
             continue
         try:
