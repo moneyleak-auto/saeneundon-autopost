@@ -214,7 +214,7 @@ def main():
                 print(f"[점검] 스레드 토큰 문제: {label}: {e}")
     failed = False
     for p in sorted(posts, key=lambda x: x["time"]):
-        if p["id"] in state:
+        if state.get(p["id"], {}).get("status") in ("posted", "skipped_late"):
             continue
         when = dt.datetime.fromisoformat(p["time"])
         if when > now:
@@ -238,8 +238,12 @@ def main():
             rid = fn(p, tok)
             state[p["id"]] = {"status": "posted", "at": dt.datetime.now(KST).isoformat(), "media_id": rid}
             print(f"게시 완료: {p['platform']} {p['id']} -> {rid}")
-        except Exception as e:  # 실패는 기록만 하고 다음 실행 때 다시 시도
-            print(f"게시 실패: {p['id']}: {e}")
+        except Exception as e:  # 실패 이유를 기록해 두고 다음 실행 때 다시 시도
+            msg = str(e)
+            print(f"게시 실패: {p['id']}: {msg}")
+            prev = state.get(p["id"], {})
+            state[p["id"]] = {"status": "error", "at": dt.datetime.now(KST).isoformat(),
+                              "tries": prev.get("tries", 0) + 1, "error": msg[-500:]}
             failed = True
         time.sleep(20)
 
