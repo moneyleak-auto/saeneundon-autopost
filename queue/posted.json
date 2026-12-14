@@ -25,9 +25,8 @@
     "media_id": "17926183341453865"
   },
   "2026-12-14-th-gohyang": {
-    "status": "error",
-    "at": "2026-12-14T14:24:20.399829+09:00",
-    "tries": 1,
-    "error": "POST https://graph.threads.net/v1.0/me/threads {'media_type': 'IMAGE', 'image_url': 'https://raw.githubusercontent.com/moneyleak-auto/saeneundon-autopost/main/media/1214/th_gohyang_table.jpg', 'text': '고향사랑기부 올해 바뀐 거 하나만.\\n\\n10만 원까지 전액 공제는 그대로인데, 10만~20만 원 구간이 44%가 됐어.\\n그래서 20만 원 하면 공제 약 14만 4천 원 + 답례품 6만 원.\\n\\n추가로 낸 10만 원의 실부담이 2만 6천 원 정도라, 원하는 답례품 있으면 20만 원까지는 해볼 만해.\\n12/31 결제분까지 올해 공제야.'} -> 500 {'error': {'code': 1, 'message': 'An unknown error occurred', 'error_subcode': 99}}"
+    "status": "posted",
+    "at": "2026-12-14T18:59:56.425246+09:00",
+    "media_id": "18107084441377756"
   }
 }
